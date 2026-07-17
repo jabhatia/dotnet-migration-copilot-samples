@@ -140,11 +140,11 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="Azure.Core">
-      <HintPath>packages\Azure.Core.1.47.1\lib\netstandard2.0\Azure.Core.dll</HintPath>
+      <HintPath>packages\Azure.Core.1.51.1\lib\netstandard2.0\Azure.Core.dll</HintPath>
       <Private>True</Private>
     </Reference>
     <Reference Include="System.ClientModel">
-      <HintPath>packages\System.ClientModel.1.5.1\lib\netstandard2.0\System.ClientModel.dll</HintPath>
+      <HintPath>packages\System.ClientModel.1.9.0\lib\netstandard2.0\System.ClientModel.dll</HintPath>
       <Private>True</Private>
     </Reference>
     <Reference Include="Microsoft.Bcl.AsyncInterfaces">
@@ -219,6 +219,18 @@
       <HintPath>packages\Azure.Security.KeyVault.Secrets.4.8.0\lib\netstandard2.0\Azure.Security.KeyVault.Secrets.dll</HintPath>
       <Private>True</Private>
     </Reference>
+    <Reference Include="Azure.Storage.Blobs">
+      <HintPath>packages\Azure.Storage.Blobs.12.28.0\lib\netstandard2.0\Azure.Storage.Blobs.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="Azure.Storage.Common">
+      <HintPath>packages\Azure.Storage.Common.12.27.0\lib\netstandard2.0\Azure.Storage.Common.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Memory.Data">
+      <HintPath>packages\System.Memory.Data.10.0.1\lib\net462\System.Memory.Data.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Microsoft.CodeDom.Providers.DotNetCompilerPlatform">
@@ -260,6 +272,8 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Services\KeyVaultService.cs" />
     <Compile Include="Services\NotificationService.cs" />
+    <Compile Include="Services\IFileStorageService.cs" />
+    <Compile Include="Services\AzureBlobStorageService.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Content\bootstrap.css" />
