@@ -1,6 +1,7 @@
 using System;
-using System.Messaging;
 using System.Configuration;
+using Azure.Identity;
+using Azure.Messaging.ServiceBus;
 using ContosoUniversity.Models;
 using Newtonsoft.Json;
 
@@ -8,27 +9,22 @@ namespace ContosoUniversity.Services
 {
     public class NotificationService
     {
-        private readonly string _queuePath;
-        private readonly MessageQueue _queue;
+        private readonly string _queueName;
+        private readonly ServiceBusClient _client;
+        private readonly ServiceBusSender _sender;
+        private readonly ServiceBusReceiver _receiver;
 
         public NotificationService()
         {
-            // Get queue path from configuration or use default
-            _queuePath = ConfigurationManager.AppSettings["NotificationQueuePath"] ?? @".\Private$\ContosoUniversityNotifications";
-            
-            // Ensure the queue exists
-            if (!MessageQueue.Exists(_queuePath))
-            {
-                _queue = MessageQueue.Create(_queuePath);
-                _queue.SetPermissions("Everyone", MessageQueueAccessRights.FullControl);
-            }
-            else
-            {
-                _queue = new MessageQueue(_queuePath);
-            }
-            
-            // Configure queue formatter
-            _queue.Formatter = new XmlMessageFormatter(new Type[] { typeof(string) });
+            var fullyQualifiedNamespace = ConfigurationManager.AppSettings["ServiceBusNamespace"]
+                ?? "your-servicebus-namespace.servicebus.windows.net";
+            _queueName = ConfigurationManager.AppSettings["ServiceBusQueueName"]
+                ?? "contoso-notifications";
+
+            var credential = new DefaultAzureCredential();
+            _client = new ServiceBusClient(fullyQualifiedNamespace, credential);
+            _sender = _client.CreateSender(_queueName);
+            _receiver = _client.CreateReceiver(_queueName);
         }
 
         public void SendNotification(string entityType, string entityId, EntityOperation operation, string userName = null)
@@ -52,13 +48,12 @@ namespace ContosoUniversity.Services
                 };
 
                 var jsonMessage = JsonConvert.SerializeObject(notification);
-                var message = new Message(jsonMessage)
+                var message = new ServiceBusMessage(jsonMessage)
                 {
-                    Label = $"{entityType} {operation}",
-                    Priority = MessagePriority.Normal
+                    Subject = $"{entityType} {operation}"
                 };
 
-                _queue.Send(message);
+                _sender.SendMessageAsync(message).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -71,13 +66,19 @@ namespace ContosoUniversity.Services
         {
             try
             {
-                var message = _queue.Receive(TimeSpan.FromSeconds(1));
-                var jsonContent = message.Body.ToString();
+                var receivedMessage = _receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+                if (receivedMessage == null)
+                {
+                    // No messages available
+                    return null;
+                }
+                var jsonContent = receivedMessage.Body.ToString();
+                _receiver.CompleteMessageAsync(receivedMessage).GetAwaiter().GetResult();
                 return JsonConvert.DeserializeObject<Notification>(jsonContent);
             }
-            catch (MessageQueueException ex) when (ex.MessageQueueErrorCode == MessageQueueErrorCode.IOTimeout)
+            catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.ServiceTimeout)
             {
-                // No messages available
+                // No messages available within timeout
                 return null;
             }
             catch (Exception ex)
@@ -114,7 +115,9 @@ namespace ContosoUniversity.Services
 
         public void Dispose()
         {
-            _queue?.Dispose();
+            _sender?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _receiver?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _client?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 }
