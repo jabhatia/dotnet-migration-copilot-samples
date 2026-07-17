@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using System.Configuration;
+using ContosoUniversity.Services;
 
 namespace ContosoUniversity.Data
 {
@@ -7,7 +7,8 @@ namespace ContosoUniversity.Data
     {
         public static SchoolContext Create()
         {
-            var connectionString = ConfigurationManager.ConnectionStrings["DefaultConnection"].ConnectionString;
+            // Retrieve connection string from Azure Key Vault using Managed Identity
+            var connectionString = KeyVaultService.GetSecret("DefaultConnection");
             var optionsBuilder = new DbContextOptionsBuilder<SchoolContext>();
             optionsBuilder.UseSqlServer(connectionString);
             
