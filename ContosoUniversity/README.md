@@ -42,7 +42,8 @@ The application uses Azure SQL Database with Managed Identity authentication. Co
    - IIS Express
    - Azure SQL Database
    - Managed Identity configured on the hosting environment
-   - Microsoft Message Queue (MSMQ) Server enabled
+   - Azure Service Bus namespace provisioned with a queue named `contoso-notifications`
+   - Managed Identity with `Azure Service Bus Data Owner` role on the Service Bus namespace
 
 2. **Setup**:
    - Open the project in Visual Studio

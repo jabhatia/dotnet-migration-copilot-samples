@@ -2,20 +2,17 @@
 
 ## Prerequisites
 
-1. **Enable MSMQ on Windows**:
-   - Open "Turn Windows features on or off" (search for "Windows Features")
-   - Navigate to "Microsoft Message Queue (MSMQ) Server"
-   - Expand "Microsoft Message Queue (MSMQ) Server"
-   - Check the following components:
-     - ✅ **Microsoft Message Queue (MSMQ) Server Core** (required)
-     - ❌ **MSMQ Active Directory Domain Services Integration** (not needed for private queues)
-     - ❌ **MSMQ HTTP Support** (not needed for local queues)
-   - Click OK and restart if prompted
+1. **Azure Service Bus Setup**:
+   - Provision an Azure Service Bus namespace in the Azure portal
+   - Create a queue named `contoso-notifications` in the namespace
+   - Assign the `Azure Service Bus Data Owner` role to your application's Managed Identity
 
-2. **Verify MSMQ Installation**:
-   - Open Computer Management (compmgmt.msc)
-   - Navigate to "Services and Applications" → "Message Queuing"
-   - You should see "Private Queues" folder
+2. **Configure the Application**:
+   - Update `Web.config` with your Service Bus namespace:
+     ```xml
+     <add key="ServiceBusNamespace" value="your-servicebus-namespace.servicebus.windows.net"/>
+     <add key="ServiceBusQueueName" value="contoso-notifications"/>
+     ```
 
 ## Building the Project
 
@@ -58,34 +55,30 @@
    - Repeat the same process for Courses, Instructors, and Departments
    - Each operation should trigger appropriate notifications
 
-### Step 5: Verify MSMQ Queue
-1. Open Computer Management (compmgmt.msc)
-2. Navigate to "Message Queuing" → "Private Queues"
-3. You should see "contosouniversitynotifications" queue
-4. Check queue properties to see message statistics
+### Step 5: Verify Azure Service Bus Queue
+1. Open the Azure portal and navigate to your Service Bus namespace
+2. Select the `contoso-notifications` queue
+3. Check the queue metrics to see active message counts
 
 ## Troubleshooting
 
 ### No Notifications Appearing
 1. **Check Browser Console**: Press F12 and look for JavaScript errors
 2. **Check Network Tab**: Verify calls to `/Notifications/GetNotifications` are happening
-3. **Check MSMQ**: Verify the queue exists and has messages
+3. **Check Azure Service Bus**: Verify the queue exists and has active messages in the Azure portal
 
-### MSMQ Errors
-1. **Queue Access Denied**: 
-   - Right-click the queue → Properties → Security
-   - Add your user with Full Control permissions
+### Azure Service Bus Errors
+1. **Authentication Failed**:
+   - Verify the Managed Identity has the `Azure Service Bus Data Owner` role
+   - Check that `ServiceBusNamespace` in Web.config points to the correct namespace
 
-2. **Queue Not Created**:
-   - Ensure MSMQ is properly installed with the correct components
-   - Check application pool identity has permissions
-   - Verify only **MSMQ Server Core** is needed (not Active Directory or HTTP support)
+2. **Queue Not Found**:
+   - Ensure the queue `contoso-notifications` is created in your Service Bus namespace
+   - Verify `ServiceBusQueueName` in Web.config matches the actual queue name
 
-3. **MSMQ Installation Issues**:
-   - **Windows 10/11 Home**: MSMQ is not available on Home editions - upgrade to Pro/Enterprise
-   - **Missing MSMQ Service**: After installation, verify "Message Queuing" service is running
-   - **Permission Errors**: Run Visual Studio as Administrator during development
-   - **Queue Path Issues**: The system uses private queues (.\Private$\) which don't require domain integration
+3. **Namespace Not Reachable**:
+   - Verify network connectivity to the Azure Service Bus endpoint
+   - Check firewall rules allow outbound AMQP (port 5671) or HTTPS (port 443)
 
 ### JavaScript Not Loading
 1. **Admin Role Check**: Ensure you're logged in as administrator
@@ -94,7 +87,8 @@
 
 ## Configuration Notes
 
-- **Queue Path**: Configured in Web.config as `.\Private$\ContosoUniversityNotifications`
+- **Queue Name**: Configured in Web.config as `contoso-notifications`
+- **Service Bus Namespace**: Configured in Web.config as `ServiceBusNamespace`
 - **Polling Interval**: JavaScript checks for new notifications every 5 seconds
 - **Auto-dismiss**: Notifications automatically disappear after 1 minute (60 seconds)
 - **Max Notifications**: Maximum of 5 notifications shown simultaneously
@@ -103,15 +97,15 @@
 
 For production deployment:
 
-1. **MSMQ Setup**: Ensure MSMQ is installed on production servers
-2. **Permissions**: Configure appropriate queue permissions for the application pool identity
-3. **Monitoring**: Monitor queue length and message processing
-4. **Backup**: Consider MSMQ backup strategies for message persistence
-5. **Load Balancing**: For multiple servers, consider centralized MSMQ server
+1. **Azure Service Bus**: Ensure the Service Bus namespace and queue are provisioned
+2. **Managed Identity**: Configure the Managed Identity with `Azure Service Bus Data Owner` role
+3. **Monitoring**: Monitor queue length and message processing via Azure portal
+4. **Scalability**: Azure Service Bus natively supports multiple consumers and high availability
+5. **Geo-redundancy**: Consider Azure Service Bus Premium tier for geo-disaster recovery
 
 ## Development Tips
 
-- Notifications are designed to be non-blocking - MSMQ failures won't break main operations
+- Notifications are designed to be non-blocking - Azure Service Bus failures won't break main operations
 - Debug output shows notification send/receive operations
 - Use notification dashboard to understand system behavior
 - Test with multiple admin users to verify isolation
