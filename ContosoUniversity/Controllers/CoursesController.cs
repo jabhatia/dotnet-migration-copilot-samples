@@ -3,15 +3,20 @@ using Microsoft.EntityFrameworkCore;
 using System.Linq;
 using System.Net;
 using System.Web.Mvc;
-using System.IO;
 using System.Web;
 using ContosoUniversity.Data;
 using ContosoUniversity.Models;
+using ContosoUniversity.Services;
 
 namespace ContosoUniversity.Controllers
 {
     public class CoursesController : BaseController
     {
+        // Use AzureBlobStorageService for all file storage operations.
+        // Per KB Rule 26: BlobServiceClient inside AzureBlobStorageService is a static singleton,
+        // so instantiating this service per-request is acceptable.
+        private readonly IFileStorageService _fileStorageService = new AzureBlobStorageService();
+
         // GET: Courses
         public ActionResult Index()
         {
@@ -53,8 +58,8 @@ namespace ContosoUniversity.Controllers
                 {
                     // Validate file type
                     var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp" };
-                    var fileExtension = Path.GetExtension(teachingMaterialImage.FileName).ToLower();
-                    
+                    var fileExtension = System.IO.Path.GetExtension(teachingMaterialImage.FileName).ToLower();
+
                     if (!allowedExtensions.Contains(fileExtension))
                     {
                         ModelState.AddModelError("teachingMaterialImage", "Please upload a valid image file (jpg, jpeg, png, gif, bmp).");
@@ -72,20 +77,8 @@ namespace ContosoUniversity.Controllers
 
                     try
                     {
-                        // Create uploads directory if it doesn't exist
-                        var uploadsPath = Server.MapPath("~/Uploads/TeachingMaterials/");
-                        if (!Directory.Exists(uploadsPath))
-                        {
-                            Directory.CreateDirectory(uploadsPath);
-                        }
-
-                        // Generate unique filename
-                        var fileName = $"course_{course.CourseID}_{Guid.NewGuid()}{fileExtension}";
-                        var filePath = Path.Combine(uploadsPath, fileName);
-
-                        // Save file
-                        teachingMaterialImage.SaveAs(filePath);
-                        course.TeachingMaterialImagePath = $"~/Uploads/TeachingMaterials/{fileName}";
+                        // Upload to Azure Blob Storage; store the returned blob name in the model.
+                        course.TeachingMaterialImagePath = _fileStorageService.SaveTeachingMaterial(teachingMaterialImage, course.CourseID);
                     }
                     catch (Exception ex)
                     {
@@ -97,10 +90,10 @@ namespace ContosoUniversity.Controllers
 
                 db.Courses.Add(course);
                 db.SaveChanges();
-                
+
                 // Send notification for course creation
                 SendEntityNotification("Course", course.CourseID.ToString(), course.Title, EntityOperation.CREATE);
-                
+
                 return RedirectToAction("Index");
             }
 
@@ -136,8 +129,8 @@ namespace ContosoUniversity.Controllers
                 {
                     // Validate file type
                     var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp" };
-                    var fileExtension = Path.GetExtension(teachingMaterialImage.FileName).ToLower();
-                    
+                    var fileExtension = System.IO.Path.GetExtension(teachingMaterialImage.FileName).ToLower();
+
                     if (!allowedExtensions.Contains(fileExtension))
                     {
                         ModelState.AddModelError("teachingMaterialImage", "Please upload a valid image file (jpg, jpeg, png, gif, bmp).");
@@ -155,30 +148,14 @@ namespace ContosoUniversity.Controllers
 
                     try
                     {
-                        // Create uploads directory if it doesn't exist
-                        var uploadsPath = Server.MapPath("~/Uploads/TeachingMaterials/");
-                        if (!Directory.Exists(uploadsPath))
-                        {
-                            Directory.CreateDirectory(uploadsPath);
-                        }
-
-                        // Generate unique filename
-                        var fileName = $"course_{course.CourseID}_{Guid.NewGuid()}{fileExtension}";
-                        var filePath = Path.Combine(uploadsPath, fileName);
-
-                        // Delete old file if exists
+                        // Delete the old blob before uploading the replacement.
                         if (!string.IsNullOrEmpty(course.TeachingMaterialImagePath))
                         {
-                            var oldFilePath = Server.MapPath(course.TeachingMaterialImagePath);
-                            if (System.IO.File.Exists(oldFilePath))
-                            {
-                                System.IO.File.Delete(oldFilePath);
-                            }
+                            _fileStorageService.DeleteTeachingMaterial(course.TeachingMaterialImagePath);
                         }
 
-                        // Save new file
-                        teachingMaterialImage.SaveAs(filePath);
-                        course.TeachingMaterialImagePath = $"~/Uploads/TeachingMaterials/{fileName}";
+                        // Upload the new file to Azure Blob Storage.
+                        course.TeachingMaterialImagePath = _fileStorageService.SaveTeachingMaterial(teachingMaterialImage, course.CourseID);
                     }
                     catch (Exception ex)
                     {
@@ -190,10 +167,10 @@ namespace ContosoUniversity.Controllers
 
                 db.Entry(course).State = EntityState.Modified;
                 db.SaveChanges();
-                
+
                 // Send notification for course update
                 SendEntityNotification("Course", course.CourseID.ToString(), course.Title, EntityOperation.UPDATE);
-                
+
                 return RedirectToAction("Index");
             }
             ViewBag.DepartmentID = new SelectList(db.Departments, "DepartmentID", "Name", course.DepartmentID);
@@ -222,33 +199,64 @@ namespace ContosoUniversity.Controllers
         {
             Course course = db.Courses.Find(id);
             var courseTitle = course.Title;
-            
-            // Delete associated image file if it exists
+
+            // Delete the associated blob from Azure Blob Storage.
             if (!string.IsNullOrEmpty(course.TeachingMaterialImagePath))
             {
-                var filePath = Server.MapPath(course.TeachingMaterialImagePath);
-                if (System.IO.File.Exists(filePath))
-                {
-                    try
-                    {
-                        System.IO.File.Delete(filePath);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Log the error but don't prevent deletion of the course
-                        // In a production application, you would log this error properly
-                        System.Diagnostics.Debug.WriteLine($"Error deleting file: {ex.Message}");
-                    }
-                }
+                _fileStorageService.DeleteTeachingMaterial(course.TeachingMaterialImagePath);
             }
-            
+
             db.Courses.Remove(course);
             db.SaveChanges();
-            
+
             // Send notification for course deletion
             SendEntityNotification("Course", id.ToString(), courseTitle, EntityOperation.DELETE);
-            
+
             return RedirectToAction("Index");
+        }
+
+        /// <summary>
+        /// Proxies teaching material blob content through the application.
+        /// Images are served securely via Managed Identity, without requiring public container access.
+        /// Per KB Rule 19: download blobs through the authenticated SDK client.
+        /// </summary>
+        public ActionResult TeachingMaterialImage(string blobName)
+        {
+            if (string.IsNullOrWhiteSpace(blobName))
+            {
+                return HttpNotFound();
+            }
+
+            var imageBytes = _fileStorageService.GetTeachingMaterialBytes(blobName);
+            if (imageBytes == null)
+            {
+                return HttpNotFound();
+            }
+
+            // Determine content type from blob name extension.
+            var extension = System.IO.Path.GetExtension(blobName)?.ToLowerInvariant();
+            string contentType;
+            switch (extension)
+            {
+                case ".jpg":
+                case ".jpeg":
+                    contentType = "image/jpeg";
+                    break;
+                case ".png":
+                    contentType = "image/png";
+                    break;
+                case ".gif":
+                    contentType = "image/gif";
+                    break;
+                case ".bmp":
+                    contentType = "image/bmp";
+                    break;
+                default:
+                    contentType = "application/octet-stream";
+                    break;
+            }
+
+            return File(imageBytes, contentType);
         }
 
         protected override void Dispose(bool disposing)

@@ -5,6 +5,7 @@ using System.Web.Optimization;
 using System.Web.Routing;
 using Microsoft.EntityFrameworkCore;
 using ContosoUniversity.Data;
+using ContosoUniversity.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ContosoUniversity
@@ -24,7 +25,8 @@ namespace ContosoUniversity
 
         private void InitializeDatabase()
         {
-            var connectionString = System.Configuration.ConfigurationManager.ConnectionStrings["DefaultConnection"].ConnectionString;
+            // Retrieve connection string from Azure Key Vault using Managed Identity
+            var connectionString = KeyVaultService.GetSecret("DefaultConnection");
             var optionsBuilder = new DbContextOptionsBuilder<SchoolContext>();
             optionsBuilder.UseSqlServer(connectionString);
             

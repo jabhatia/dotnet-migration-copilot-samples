@@ -1,0 +1,124 @@
+{
+  "$schema": "../../../../.vscode/extensions/vscjava.migrate-java-to-azure-1.21.0-win32-x64/skills/create-modernization-plan/tasks-schema.json",
+  "description": "Tasks template for modernization plan. Generate this file alongside plan.md to track individual migration tasks.",
+  "tasks": [
+    {
+      "type": "transform",
+      "id": "001-transform-sqlclient-system-to-microsoft",
+      "description": "Migrate from System.Data.SqlClient to Microsoft.Data.SqlClient",
+      "reason": "System.Data.SqlClient is legacy and does not receive new features. Microsoft.Data.SqlClient is the actively maintained provider and is a prerequisite for Managed Identity authentication against Azure SQL.",
+      "requirements": "Replace usage of the legacy System.Data.SqlClient data provider with Microsoft.Data.SqlClient across the application, preserving existing data-access behavior. Addresses issues: System.Data.SqlClient dependency detected.",
+      "kbId": "sqlclient-system-to-microsoft",
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "type": "transform",
+      "id": "002-transform-migration-azure-sql-database",
+      "description": "Migrate from SQL Server to Managed Identity based Azure SQL Database",
+      "reason": "Moving the local SQL Server database to Azure SQL Database with Managed Identity removes credential management overhead and provides a fully managed, cloud-native data tier.",
+      "requirements": "Migrate the application's SQL Server database connectivity to Azure SQL Database using Managed Identity based authentication instead of connection-string credentials. Preserve existing Entity Framework data access behavior. Addresses issues: SQL database connection detected.",
+      "kbId": "local-sql-server-to-azure-sql-db",
+      "skills": [
+        {
+          "name": "migration-azure-sql-database",
+          "location": "builtin"
+        }
+      ],
+      "dependencies": [
+        "001-transform-sqlclient-system-to-microsoft"
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "type": "transform",
+      "id": "003-transform-plaintext-credential-to-azure-keyvault",
+      "description": "Migrate from plaintext credentials to secured credentials protected by Managed Identity and Azure Key Vault",
+      "reason": "Connection strings and secrets stored in configuration files are a security risk. Storing them in Azure Key Vault and accessing them with Managed Identity eliminates plaintext credentials.",
+      "requirements": "Move plaintext connection strings and secrets out of configuration files into Azure Key Vault, and access them using Managed Identity. Preserve existing configuration consumption patterns. Addresses issues: Connection strings without configuration builders detected.",
+      "kbId": "plaintext-credential-to-azure-keyvault",
+      "skills": [
+        {
+          "name": "migration-azure-keyvault-secret",
+          "location": "builtin"
+        }
+      ],
+      "dependencies": [
+        "002-transform-migration-azure-sql-database"
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "type": "transform",
+      "id": "004-transform-migration-azure-storage-blob",
+      "description": "Migrate from local file system to Azure Blob Storage",
+      "reason": "Static content and uploaded files stored on the local file system are not durable or scalable in cloud hosting. Azure Blob Storage provides durable, scalable object storage.",
+      "requirements": "Migrate static content and file uploads from the local file system to Azure Blob Storage using Managed Identity authentication, preserving existing file storage and retrieval behavior. Addresses issues: Static content detected.",
+      "kbId": "local-file-to-azure-blob-storage",
+      "skills": [
+        {
+          "name": "migration-azure-storage-blob",
+          "location": "builtin"
+        }
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "type": "transform",
+      "id": "005-transform-file-system-management",
+      "description": "File System Management Migration",
+      "reason": "Direct local or network file I/O operations are incompatible with stateless cloud hosting and must be adapted for cloud storage.",
+      "requirements": "Review and migrate local or network file I/O operations so they are compatible with cloud-based storage, preserving existing functionality. Addresses issues: Local or network IO operations detected.",
+      "kbId": "file-system-management-prompt",
+      "dependencies": [
+        "004-transform-migration-azure-storage-blob"
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "type": "transform",
+      "id": "006-transform-migration-azure-servicebus",
+      "description": "Migrate from MSMQ to Azure Service Bus",
+      "reason": "MSMQ is a Windows-only, on-premises messaging technology not available in cloud hosting. Azure Service Bus is the managed, cloud-native equivalent.",
+      "requirements": "Replace MSMQ messaging with Azure Service Bus using Managed Identity authentication, preserving existing message send and receive behavior. Addresses issues: MSMQ usage is detected.",
+      "kbId": "msmq-to-azure-servicebus",
+      "skills": [
+        {
+          "name": "migration-azure-servicebus",
+          "location": "builtin"
+        }
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    }
+  ],
+  "metadata": {
+    "planName": "Contoso University Cloud Migration",
+    "projectName": "ContosoUniversity",
+    "language": "dotnet",
+    "createdAt": "2026-07-16T20:15:00.000Z",
+    "version": "1.0"
+  }
+}

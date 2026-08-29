@@ -28,10 +28,10 @@ ContosoUniversity/
 
 ## Database Configuration
 
-The application uses SQL Server LocalDB with the following connection string in `Web.config`:
+The application uses Azure SQL Database with Managed Identity authentication. Configure the connection string in `Web.config`:
 ```xml
   <connectionStrings>
-    <add name="DefaultConnection" connectionString="Data Source=(LocalDb)\MSSQLLocalDB;Initial Catalog=ContosoUniversityNoAuthEFCore;Integrated Security=True;MultipleActiveResultSets=True" />
+    <add name="DefaultConnection" connectionString="Server=tcp:&lt;server-name&gt;.database.windows.net;Database=ContosoUniversityNoAuthEFCore;Authentication=Active Directory Default;TrustServerCertificate=True;MultipleActiveResultSets=True" />
   </connectionStrings>
 ```
 
@@ -40,8 +40,10 @@ The application uses SQL Server LocalDB with the following connection string in 
 1. **Prerequisites**:
    - Visual Studio 2019 or later
    - IIS Express
-   - SQL Server LocalDB
-   - Microsoft Message Queue (MSMQ) Server enabled
+   - Azure SQL Database
+   - Managed Identity configured on the hosting environment
+   - Azure Service Bus namespace provisioned with a queue named `contoso-notifications`
+   - Managed Identity with `Azure Service Bus Data Owner` role on the Service Bus namespace
 
 2. **Setup**:
    - Open the project in Visual Studio
